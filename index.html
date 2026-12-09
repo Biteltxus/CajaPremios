@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caja de premios (servidor)</title>
+<meta name="claude:search" content="Caja auxiliar con inicio de sesión y datos en servidor para pagar premios de lotería, pensada para tablet o portátil: se registran las entradas de fondo y cada premio pagado con un teclado numérico grande en pantalla, y la página muestra en grande el dinero que debería quedar en el cajón. Incluye listado de movimientos con hora, anulación, arqueo de fin de día y exportación a CSV. Parece una pantalla de TPV sencilla en blanco, rojo y dorado.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* VOICE: herramienta de mostrador, rápida y clara, sin adornos.
+   IDEA: la pantalla de un TPV de lotería; el saldo del cajón manda.
+   PICTURE: la cifra del cajón, enorme, junto a un teclado numérico grande.
+   COLOUR and TYPE: blanco, tinta, rojo lotería y dorado; Barlow Condensed para cifras.
+   LAYOUT: saldo + teclado arriba, resumen, luego movimientos y cierre. */
+:root{--bg:#ffffff;--ink:#141414;--mute:#5d5d63;--line:#e4e2dc;--red:#c8102e;--gold:#b8860b;--soft:#f3f1ec;--ok:#1d6b3a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121214;--ink:#f1efe9;--mute:#a6a4a0;--line:#2c2c31;--red:#e0344b;--gold:#f2c14e;--soft:#202025;--ok:#6fd39a}}
+:root[data-theme=dark]{--bg:#121214;--ink:#f1efe9;--mute:#a6a4a0;--line:#2c2c31;--red:#e0344b;--gold:#f2c14e;--soft:#202025;--ok:#6fd39a}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.band{padding:24px 16px;padding:clamp(14px,2.5vw,36px) max(3vw,14px)}
+.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 16px;cursor:pointer;font-weight:600;user-select:none;-webkit-user-select:none}
+button:active{filter:brightness(.92)}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+#login form{width:100%;max-width:380px;border:1px solid var(--line);border-radius:18px;padding:28px;background:var(--bg)}
+#login h1{margin:0 0 6px;font-size:32px;line-height:1.05}
+#login p{color:var(--mute);margin:0 0 18px}
+#login label{display:block;font-weight:600;margin:12px 0 4px}
+#login input{width:100%;font:inherit;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#login button{width:100%;margin-top:18px;background:var(--red);color:#fff;border-color:var(--red);min-height:52px;font-size:18px}
+#loginMsg{min-height:1.5em;margin-top:12px;color:var(--red);font-weight:600}
+.barra{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;max-width:1240px;margin:0 auto;padding:10px max(3vw,14px) 0;font-size:14px;color:var(--mute)}
+.barra>*{margin:2px 0}
+.barra button{min-height:36px;font-size:14px;padding:0 12px;margin-left:10px}
+.estado.on{color:var(--ok)}.estado.off{color:var(--red);font-weight:600}
+td small{color:var(--mute);font-weight:400}
+.dia summary{grid-template-columns:minmax(0,1fr) minmax(0,2fr)!important}
+@media(max-width:600px){.dia summary{grid-template-columns:minmax(0,1fr)!important}}
+</style>
+<section id="login">
+  <form id="loginForm" autocomplete="on">
+    <h1>Caja de premios</h1>
+    <p>Entra con el usuario del estanco.</p>
+    <label for="email">Correo</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="pass">Contraseña</label>
+    <input id="pass" type="password" autocomplete="current-password" required>
+    <button type="submit">Entrar</button>
+    <div id="loginMsg" role="status"></div>
+  </form>
+</section>
+
+<div id="app" hidden>
+<div class="barra">
+  <span class="estado" id="estado">Conectando…</span>
+  <span><span id="usuario"></span><button type="button" id="bSalir">Salir</button></span>
+</div>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:24px;gap:24px;gap:clamp(14px,2.5vw,36px);max-width:1240px;margin:0 auto}
+.saldo{background:var(--red);color:#fff;border-radius:18px;padding:32px;padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;justify-content:space-between}.saldo>*{margin-bottom:12px}
+.saldo h1{margin:0;font-size:17px;font-weight:600;opacity:.9}
+.saldo .big{font-size:80px;font-size:clamp(52px,9vw,104px);line-height:1;font-weight:700}
+.saldo.bajo{background:#7a0718}
+.aviso{font-weight:600;min-height:1.5em}
+.res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:8px 14px;gap:8px 14px;border-top:1px solid rgba(255,255,255,.35);padding-top:12px}
+.res span{display:block;font-size:13px;opacity:.85}
+.res b{font-size:24px;font-weight:700}
+.panel{display:flex;flex-direction:column}.panel>*{margin-bottom:10px}
+.pantalla{border:2px solid var(--ink);border-radius:14px;padding:6px 16px;text-align:right;font-size:64px;font-size:clamp(44px,6vw,64px);font-weight:700;line-height:1.2;overflow:hidden}
+.pantalla.vacia{color:var(--mute)}
+.teclas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:8px;gap:8px}
+.teclas button{min-height:74px;min-height:clamp(56px,8vh,74px);font-family:"Barlow Condensed",sans-serif;font-size:32px;font-weight:700;background:var(--soft)}
+.teclas .borrar{font-size:22px}
+.acc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:8px;gap:8px}
+.acc button{min-height:56px}
+.pagar{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important;grid-column:1/-1;min-height:64px!important;font-size:20px!important}
+.fondo{border-color:var(--ok)!important;color:var(--ok)!important}
+.rap{display:flex;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:14px}
+.rap button{min-height:44px;padding:0 14px;margin:4px 0 4px 8px}
+.msg{min-height:1.5em;font-weight:600}
+.msg.err{color:var(--red)}.msg.ok{color:var(--ok)}
+@media(max-width:720px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band">
+  <div class="top">
+    <div class="saldo" id="saldoBox">
+      <h1>Debería haber en el cajón</h1>
+      <div class="big num" id="saldo">0,00 €</div>
+      <div class="aviso" id="aviso"></div>
+      <div class="res" id="res"></div>
+    </div>
+    <div class="panel">
+      <div class="pantalla num vacia" id="pant" aria-live="polite">0,00</div>
+      <div class="teclas" id="teclas">
+        <button type="button" data-k="7">7</button>
+        <button type="button" data-k="8">8</button>
+        <button type="button" data-k="9">9</button>
+        <button type="button" data-k="4">4</button>
+        <button type="button" data-k="5">5</button>
+        <button type="button" data-k="6">6</button>
+        <button type="button" data-k="1">1</button>
+        <button type="button" data-k="2">2</button>
+        <button type="button" data-k="3">3</button>
+        <button type="button" data-k=",">,</button>
+        <button type="button" data-k="0">0</button>
+        <button type="button" data-k="del" class="borrar" aria-label="Borrar">⌫ / C</button>
+      </div>
+      <div class="acc">
+        <button type="button" id="bPagar" class="pagar">Pagar premio</button>
+        <button type="button" id="bFondo" class="fondo">Meter fondo</button>
+        <button type="button" id="bRetir">Retirar</button>
+        <button type="button" id="bCajon" hidden>Abrir cajón</button>
+      </div>
+      <div class="rap">Fondo rápido:
+        <button type="button" data-f="1000">+1.000</button>
+        <button type="button" data-f="2000">+2.000</button>
+        <button type="button" data-f="3000">+3.000</button>
+      </div>
+      <div class="msg" id="msg" role="status"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.wrap{max-width:1240px;margin:0 auto}
+.mov h2,.cierre h2{font-size:24px;margin:0 0 12px;font-weight:700}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:14px;color:var(--mute);font-weight:500}
+td.r,th.r{text-align:right}
+td .num{font-size:20px}
+tr.anul td{color:var(--mute);text-decoration:line-through}
+tr.anul td:last-child{text-decoration:none}
+.t-pago{color:var(--red);font-weight:600}.t-fondo{color:var(--ok);font-weight:600}.t-retir{color:var(--gold);font-weight:600}
+td button{min-height:40px;padding:0 12px;font-size:14px}
+.vacio{color:var(--mute);padding:20px 0}
+</style>
+<section class="band mov wrap">
+  <h2>Movimientos de hoy</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Nº</th><th>Hora</th><th>Tipo</th><th class="r">Importe</th><th class="r">Saldo después</th><th></th></tr></thead>
+      <tbody id="lista"></tbody>
+    </table>
+  </div>
+  <p class="vacio" id="vacio">Todavía no hay movimientos. Empieza metiendo el fondo inicial.</p>
+</section>
+
+<style>
+.cierre{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:28px;gap:28px;border-top:1px solid var(--line)}
+.cierre p{color:var(--mute);margin:0 0 12px}
+.fila{display:flex;flex-wrap:wrap;align-items:center}.fila>*{margin:0 10px 10px 0}
+#dif{font-size:28px;font-weight:700;margin-top:10px}
+#csvBox{width:100%;height:120px;margin-top:10px;font:13px/1.4 monospace;display:none}
+.peligro{border-color:var(--red)!important;color:var(--red)!important}
+@media(max-width:720px){.cierre{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band cierre wrap">
+  <div>
+    <h2>Arqueo</h2>
+    <p>Cuenta el dinero del cajón, márcalo en el teclado de arriba y pulsa Comprobar.</p>
+    <div class="fila">
+      <button type="button" id="bArq">Comprobar arqueo</button>
+    </div>
+    <div id="dif" class="num"></div>
+  </div>
+  <div>
+    <h2>Cierre del día</h2>
+    <p>Exporta los movimientos antes de empezar un día nuevo.</p>
+    <div class="fila">
+      <button type="button" id="bCsv">Exportar CSV</button>
+      <button type="button" id="bCopy">Copiar CSV</button>
+      <button type="button" id="bNuevo" class="peligro">Empezar día nuevo</button>
+    </div>
+    <textarea id="csvBox" readonly></textarea>
+    <div class="msg" id="msg2" role="status"></div>
+  </div>
+</section>
+
+<style>
+.hist{border-top:1px solid var(--line)}
+.hist h2{font-size:24px;margin:0 0 4px;font-weight:700}
+.hist>p{color:var(--mute);margin:0 0 12px}
+.dia{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.dia summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.2fr) repeat(3,minmax(0,1fr));grid-gap:10px;gap:10px;align-items:center;padding:12px 16px;min-height:56px}
+.dia summary::-webkit-details-marker{display:none}
+.dia summary b{font-size:18px}
+.dia summary span{display:block;font-size:13px;color:var(--mute)}
+.dia summary .num{font-size:20px;font-weight:700}
+.dia[open] summary{background:var(--soft)}
+.dia .det{padding:8px 16px 16px}
+.dia .det .fila{margin-top:10px}
+.dia textarea{width:100%;height:100px;margin-top:8px;font:13px/1.4 monospace;display:none}
+@media(max-width:600px){.dia summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="band hist wrap">
+  <h2>Historial</h2>
+  <p>Cada vez que empiezas un día nuevo, el anterior se guarda aquí, en el servidor. Se muestran los últimos 60 días.</p>
+  <div id="histLista"></div>
+  <p class="vacio" id="histVacio">Aún no hay días cerrados.</p>
+</section>
+
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+(function () {
+  // ================================================================
+  //  PEGA AQUÍ LA CONFIGURACIÓN DE TU PROYECTO DE FIREBASE
+  //  (Consola de Firebase → Configuración del proyecto → Tus apps)
+  // ================================================================
+  var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBf81a9Lzeldp1hhoZaQrSySwEUaJi2f6I",
+    authDomain: "caja-premios.firebaseapp.com",
+    projectId: "caja-premios",
+    storageBucket: "caja-premios.firebasestorage.app",
+    messagingSenderId: "127171238801",
+    appId: "1:127171238801:web:fc524e11ab87403422d830"
+  };
+  // ================================================================
+
+  var UMBRAL = 50000; // aviso cuando quedan menos de 500 € (en céntimos)
+  var MAXLEN = 9;
+  var MAXDIAS = 60;
+  function $(id) { return document.getElementById(id); }
+  var TIPOS = {
+    pago: { txt: "Pago premio", cls: "t-pago", signo: -1 },
+    fondo: { txt: "Entrada fondo", cls: "t-fondo", signo: 1 },
+    retir: { txt: "Retirada", cls: "t-retir", signo: -1 }
+  };
+
+  var db = null;
+  var auth = null;
+  var jornada = null;      // { id, dia }
+  var movs = [];           // movimientos de la jornada abierta
+  var pendientesEnvio = false;
+  var quitarEscuchaMovs = null;
+  var pendiente = null;    // pago que supera el saldo, esperando confirmación
+  var buf = "";            // lo que se va tecleando
+
+  // ---------- Utilidades ----------
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+  function hoy() {
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+
+  function aCent(s) {
+    if (!s) return null;
+    var n = Number(s.replace(",", "."));
+    if (!isFinite(n) || n <= 0) return null;
+    return Math.round(n * 100);
+  }
+
+  function fmt(c) {
+    var neg = c < 0;
+    var s = Math.abs(c / 100).toFixed(2).split(".");
+    var ent = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (neg ? "-" : "") + ent + "," + s[1] + " €";
+  }
+
+  function hora(t) {
+    var d = new Date(t);
+    return pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function fechaBonita(d) {
+    var p = String(d).split("-");
+    var f = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    var dias = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+    return dias[f.getDay()] + " " + p[2] + "/" + p[1] + "/" + p[0];
+  }
+
+  function totales(lista) {
+    var r = { fondo: 0, pago: 0, retir: 0, n: 0, saldo: 0 };
+    lista.forEach(function (m) {
+      if (m.anul) return;
+      r[m.tipo] += m.c;
+      if (m.tipo === "pago") r.n++;
+      r.saldo += TIPOS[m.tipo].signo * m.c;
+    });
+    return r;
+  }
+
+  function msg(txt, tipo, el) {
+    var box = $(el || "msg");
+    box.textContent = txt;
+    box.className = "msg " + (tipo || "");
+  }
+
+  function quien() {
+    var u = auth && auth.currentUser;
+    return u ? (u.email || "").split("@")[0] : "";
+  }
+
+  // ---------- Arranque de Firebase ----------
+  if (typeof firebase === "undefined") {
+    $("loginMsg").textContent = "No se ha podido cargar Firebase. Comprueba la conexión a internet o usa la versión sin servidor.";
+    return;
+  }
+  if (FIREBASE_CONFIG.apiKey === "PEGA_AQUI") {
+    $("loginMsg").textContent = "Falta pegar la configuración de Firebase en el archivo (mira la guía, paso 6).";
+    return;
+  }
+
+  firebase.initializeApp(FIREBASE_CONFIG);
+  auth = firebase.auth();
+  db = firebase.firestore();
+  // Guarda una copia en la tablet: si se va el wifi, sigue funcionando y envía después
+  db.enablePersistence({ synchronizeTabs: true }).catch(function () {});
+
+  var refEstado = db.collection("config").doc("estado");
+  var refJornadas = db.collection("jornadas");
+
+  // ---------- Login ----------
+  $("loginForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    $("loginMsg").textContent = "Entrando…";
+    auth.signInWithEmailAndPassword($("email").value.trim(), $("pass").value)
+      .then(function () { $("pass").value = ""; })
+      .catch(function () { $("loginMsg").textContent = "Correo o contraseña incorrectos."; });
+  });
+
+  $("bSalir").addEventListener("click", function () { auth.signOut(); });
+
+  auth.onAuthStateChanged(function (u) {
+    $("login").hidden = !!u;
+    $("app").hidden = !u;
+    if (u) {
+      $("usuario").textContent = u.email;
+      escucharEstado();
+      cargarHist();
+    } else {
+      $("loginMsg").textContent = "";
+      if (quitarEscuchaMovs) { quitarEscuchaMovs(); quitarEscuchaMovs = null; }
+    }
+  });
+
+  // ---------- Jornada abierta (la comparten todos los dispositivos) ----------
+  function nuevaJornada() {
+    var id = hoy() + "-" + Date.now();
+    return { id: id, dia: hoy() };
+  }
+
+  function escucharEstado() {
+    refEstado.onSnapshot(function (doc) {
+      var d = doc.exists ? doc.data() : null;
+      if (!d || !d.jornada) {
+        if (doc.metadata.fromCache) return; // espera a tener datos del servidor
+        var j = nuevaJornada();
+        var b = db.batch();
+        b.set(refJornadas.doc(j.id), { dia: j.dia, abierta: firebase.firestore.FieldValue.serverTimestamp(), cerrada: null });
+        b.set(refEstado, { jornada: j.id, dia: j.dia });
+        b.commit();
+        return;
+      }
+      if (!jornada || jornada.id !== d.jornada) {
+        jornada = { id: d.jornada, dia: d.dia };
+        escucharMovs();
+      }
+    }, function () {
+      msg("Sin permiso para leer los datos. ¿Está este correo en las reglas?", "err");
+    });
+  }
+
+  function escucharMovs() {
+    if (quitarEscuchaMovs) quitarEscuchaMovs();
+    movs = [];
+    pintar();
+    var idEscucha = jornada.id;
+    quitarEscuchaMovs = refJornadas.doc(jornada.id).collection("mov").orderBy("t")
+      .onSnapshot({ includeMetadataChanges: true }, function (snap) {
+        if (!jornada || jornada.id !== idEscucha) return; // llegó tarde, de otra jornada
+        movs = snap.docs.map(function (d) {
+          var m = d.data();
+          m.ref = d.ref;
+          m.pend = d.metadata.hasPendingWrites;
+          return m;
+        });
+        pendientesEnvio = snap.metadata.hasPendingWrites;
+        pintar();
+        if (jornada.dia !== hoy() && movs.length) {
+          msg("Ojo: la jornada abierta es del " + fechaBonita(jornada.dia) + ". Si ya cerrasteis ese día, pulsa Empezar día nuevo.", "err", "msg2");
+        }
+      });
+  }
+
+  // ---------- Teclado ----------
+  function pintarPantalla() {
+    var p = $("pant");
+    if (!buf) {
+      p.textContent = "0,00";
+      p.className = "pantalla num vacia";
+    } else {
+      var partes = buf.split(",");
+      var ent = (partes[0] || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      p.textContent = ent + (partes.length > 1 ? "," + partes[1] : "");
+      p.className = "pantalla num";
+    }
+  }
+
+  function tecla(k) {
+    pendiente = null;
+    if (k === "del") {
+      buf = buf.slice(0, -1);
+    } else if (k === "clear") {
+      buf = "";
+    } else if (k === ",") {
+      if (buf.indexOf(",") === -1) buf = (buf || "0") + ",";
+    } else if (buf.length < MAXLEN) {
+      var dec = buf.split(",")[1];
+      if (dec !== undefined && dec.length >= 2) return;
+      if (buf === "0") buf = "";
+      buf += k;
+    }
+    pintarPantalla();
+  }
+
+  var tLargo = null;
+  $("teclas").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-k]") : null;
+    if (!b) return;
+    if (b.dataset.k === "del" && tLargo === "hecho") { tLargo = null; return; }
+    tecla(b.dataset.k);
+  });
+  var bDel = document.querySelector('[data-k="del"]');
+  function inicioLargo() {
+    tLargo = setTimeout(function () { tecla("clear"); tLargo = "hecho"; }, 600);
+  }
+  function finLargo() {
+    if (tLargo && tLargo !== "hecho") { clearTimeout(tLargo); tLargo = null; }
+  }
+  bDel.addEventListener("touchstart", inicioLargo, { passive: true });
+  bDel.addEventListener("touchend", finLargo);
+  bDel.addEventListener("mousedown", inicioLargo);
+  bDel.addEventListener("mouseup", finLargo);
+
+  document.addEventListener("keydown", function (e) {
+    if ($("app").hidden) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = e.key;
+    if (/^[0-9]$/.test(k)) { tecla(k); e.preventDefault(); }
+    else if (k === "," || k === "." || k === "Decimal") { tecla(","); e.preventDefault(); }
+    else if (k === "Backspace") { tecla("del"); e.preventDefault(); }
+    else if (k === "Escape") { tecla("clear"); }
+    else if (k === "Enter") { pagar(); e.preventDefault(); }
+  });
+
+  function leerImporte() {
+    var c = aCent(buf);
+    if (c === null) {
+      msg("Marca un importe primero.", "err");
+      return null;
+    }
+    return c;
+  }
+
+  function limpiar() {
+    buf = "";
+    pintarPantalla();
+  }
+
+  // ---------- Movimientos ----------
+  function anadir(tipo, c) {
+    if (!jornada) {
+      msg("Conectando con el servidor, espera un segundo.", "err");
+      return false;
+    }
+    refJornadas.doc(jornada.id).collection("mov").add({
+      t: Date.now(),
+      srv: firebase.firestore.FieldValue.serverTimestamp(),
+      tipo: tipo,
+      c: c,
+      anul: false,
+      quien: quien()
+    }).catch(function () {
+      msg("No se ha podido guardar el movimiento. Revisa la conexión.", "err");
+    });
+    abrirCajon();
+    return true;
+  }
+
+  function pintar() {
+    var r = totales(movs);
+    $("saldo").textContent = fmt(r.saldo);
+    var bajo = movs.length > 0 && r.saldo < UMBRAL;
+    $("saldoBox").className = "saldo" + (bajo ? " bajo" : "");
+    $("aviso").textContent = r.saldo < 0
+      ? "El saldo es negativo: falta registrar una entrada de fondo."
+      : bajo ? "Queda poco: toca meter fondo." : "";
+
+    $("estado").textContent = pendientesEnvio
+      ? "Sin conexión: los movimientos se enviarán al volver el wifi"
+      : "Guardado en el servidor";
+    $("estado").className = "estado " + (pendientesEnvio ? "off" : "on");
+
+    var cajas = [
+      ["Fondo metido", fmt(r.fondo)],
+      ["Premios pagados", fmt(r.pago)],
+      ["Nº de premios", String(r.n)],
+      ["Retirado", fmt(r.retir)]
+    ];
+    $("res").innerHTML = cajas.map(function (x) {
+      return '<div><span>' + x[0] + '</span><b class="num">' + x[1] + '</b></div>';
+    }).join("");
+
+    var saldo = 0;
+    var filas = movs.map(function (m, i) {
+      if (!m.anul) saldo += TIPOS[m.tipo].signo * m.c;
+      var T = TIPOS[m.tipo];
+      return '<tr class="' + (m.anul ? "anul" : "") + '">' +
+        '<td>' + (i + 1) + (m.pend ? " ⏳" : "") + '</td>' +
+        '<td class="num">' + hora(m.t) + '</td>' +
+        '<td class="' + T.cls + '">' + T.txt + (m.quien ? '<br><small>' + esc(m.quien) + '</small>' : '') + '</td>' +
+        '<td class="r"><span class="num">' + (T.signo < 0 ? "−" : "+") + fmt(m.c) + '</span></td>' +
+        '<td class="r"><span class="num">' + (m.anul ? "—" : fmt(saldo)) + '</span></td>' +
+        '<td class="r"><button type="button" data-anul="' + i + '">' + (m.anul ? "Recuperar" : "Anular") + '</button></td>' +
+        '</tr>';
+    });
+    $("lista").innerHTML = filas.reverse().join("");
+    $("vacio").hidden = movs.length > 0;
+  }
+
+  function pagar() {
+    var c = leerImporte();
+    if (c === null) return;
+    var saldo = totales(movs).saldo;
+    if (c > saldo && pendiente !== c) {
+      pendiente = c;
+      msg("No llega: hay " + fmt(saldo) + ". Pulsa Pagar otra vez para registrarlo igualmente.", "err");
+      return;
+    }
+    pendiente = null;
+    if (anadir("pago", c)) {
+      msg("Premio pagado: " + fmt(c), "ok");
+      limpiar();
+    }
+  }
+
+  function fondo(c) {
+    if (anadir("fondo", c)) {
+      msg("Fondo metido: " + fmt(c), "ok");
+      limpiar();
+    }
+  }
+
+  $("bPagar").addEventListener("click", pagar);
+
+  $("bFondo").addEventListener("click", function () {
+    var c = leerImporte();
+    if (c !== null) fondo(c);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-f]"), function (b) {
+    b.addEventListener("click", function () { fondo(Number(b.dataset.f) * 100); });
+  });
+
+  $("bRetir").addEventListener("click", function () {
+    var c = leerImporte();
+    if (c === null) return;
+    if (anadir("retir", c)) {
+      msg("Retirado: " + fmt(c), "ok");
+      limpiar();
+    }
+  });
+
+  $("lista").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-anul]") : null;
+    if (!b) return;
+    var i = Number(b.dataset.anul);
+    var m = movs[i];
+    if (!m) return;
+    m.ref.update({ anul: !m.anul });
+    msg(!m.anul ? "Movimiento " + (i + 1) + " anulado." : "Movimiento " + (i + 1) + " recuperado.", "ok");
+  });
+
+  // ---------- Arqueo ----------
+  $("bArq").addEventListener("click", function () {
+    var el = $("dif");
+    var c = buf === "0" || buf === "0," ? 0 : aCent(buf);
+    if (c === null) {
+      el.textContent = "Marca arriba lo que has contado.";
+      el.style.color = "";
+      window.scrollTo(0, 0);
+      return;
+    }
+    var d = c - totales(movs).saldo;
+    el.textContent = "Contado " + fmt(c) + " · " + (d === 0 ? "Cuadra ✓" : (d > 0 ? "Sobran " : "Faltan ") + fmt(Math.abs(d)));
+    el.style.color = d === 0 ? "var(--ok)" : "var(--red)";
+    limpiar();
+  });
+
+  // ---------- CSV ----------
+  function eur(c) { return (c / 100).toFixed(2).replace(".", ","); }
+
+  function csv(lista, dia) {
+    var lineas = ["Nº;Fecha;Hora;Tipo;Importe;Anulado;Quién"];
+    lista.forEach(function (m, i) {
+      lineas.push([i + 1, dia, hora(m.t), TIPOS[m.tipo].txt, eur(TIPOS[m.tipo].signo * m.c), m.anul ? "Sí" : "No", m.quien || ""].join(";"));
+    });
+    var r = totales(lista);
+    lineas.push("");
+    lineas.push("Total fondo;;;;" + eur(r.fondo));
+    lineas.push("Total premios;;;;" + eur(r.pago));
+    lineas.push("Total retirado;;;;" + eur(r.retir));
+    lineas.push("Saldo final;;;;" + eur(r.saldo));
+    return lineas.join("\r\n");
+  }
+
+  function copiar(texto, box, okFn, failFn) {
+    box.value = texto;
+    box.style.display = "block";
+    try {
+      navigator.clipboard.writeText(texto).then(okFn, function () { box.select(); failFn(); });
+    } catch (e) {
+      box.select();
+      failFn();
+    }
+  }
+
+  $("bCsv").addEventListener("click", function () {
+    try {
+      var blob = new Blob(["﻿" + csv(movs, jornada ? jornada.dia : hoy())], { type: "text/csv;charset=utf-8" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "premios-" + (jornada ? jornada.dia : hoy()) + ".csv";
+      document.body.appendChild(a);
+      a.click();
+      a.parentNode.removeChild(a);
+      msg("CSV descargado. Si no ves la descarga, usa Copiar CSV.", "ok", "msg2");
+    } catch (e) {
+      msg("No se pudo descargar; usa Copiar CSV.", "err", "msg2");
+    }
+  });
+
+  $("bCopy").addEventListener("click", function () {
+    copiar(csv(movs, jornada ? jornada.dia : hoy()), $("csvBox"),
+      function () { msg("Copiado. Pégalo en Excel.", "ok", "msg2"); },
+      function () { msg("Selecciona el texto de abajo y cópialo.", "", "msg2"); });
+  });
+
+  // ---------- Cerrar el día ----------
+  var confirmaNuevo = false;
+  $("bNuevo").addEventListener("click", function () {
+    if (!jornada) return;
+    if (!confirmaNuevo) {
+      confirmaNuevo = true;
+      $("bNuevo").textContent = "¿Seguro? Pulsa otra vez";
+      msg("Se cerrará la jornada para todos los dispositivos. Quedará en el historial.", "err", "msg2");
+      setTimeout(function () {
+        confirmaNuevo = false;
+        $("bNuevo").textContent = "Empezar día nuevo";
+      }, 5000);
+      return;
+    }
+    confirmaNuevo = false;
+    $("bNuevo").textContent = "Empezar día nuevo";
+    var vieja = jornada;
+    var j = nuevaJornada();
+    var b = db.batch();
+    b.update(refJornadas.doc(vieja.id), { cerrada: firebase.firestore.FieldValue.serverTimestamp() });
+    b.set(refJornadas.doc(j.id), { dia: j.dia, abierta: firebase.firestore.FieldValue.serverTimestamp(), cerrada: null });
+    b.set(refEstado, { jornada: j.id, dia: j.dia });
+    b.commit().then(function () {
+      $("dif").textContent = "";
+      msg("Día nuevo empezado. El anterior está en el historial.", "ok", "msg2");
+      cargarHist();
+    }, function () {
+      msg("No se ha podido cerrar el día. Revisa la conexión.", "err", "msg2");
+    });
+  });
+
+  // ---------- Historial ----------
+  var hist = [];
+
+  function cargarHist() {
+    refJornadas.orderBy("abierta", "desc").limit(MAXDIAS + 1).get().then(function (snap) {
+      hist = snap.docs
+        .filter(function (d) { return d.data().cerrada; })
+        .map(function (d) { return { id: d.id, dia: d.data().dia, movs: null }; })
+        .slice(0, MAXDIAS);
+      pintarHist();
+    }).catch(function () {});
+  }
+
+  function pintarHist() {
+    $("histVacio").hidden = hist.length > 0;
+    $("histLista").innerHTML = hist.map(function (h, i) {
+      return '<details class="dia" data-h="' + i + '">' +
+        '<summary><div><b>' + fechaBonita(h.dia) + '</b><span>Toca para ver el detalle</span></div>' +
+        '<div class="hres" id="hres' + i + '"></div></summary>' +
+        '<div class="det" id="hdet' + i + '">Cargando…</div>' +
+      '</details>';
+    }).join("");
+  }
+
+  function pintarDia(i) {
+    var h = hist[i];
+    var r = totales(h.movs);
+    $("hres" + i).innerHTML =
+      '<span>Fondo ' + fmt(r.fondo) + ' · Premios (' + r.n + ') ' + fmt(r.pago) + ' · Saldo final ' + fmt(r.saldo) + '</span>';
+    var filas = h.movs.map(function (m, k) {
+      var T = TIPOS[m.tipo];
+      return '<tr class="' + (m.anul ? "anul" : "") + '">' +
+        '<td>' + (k + 1) + '</td>' +
+        '<td class="num">' + hora(m.t) + '</td>' +
+        '<td class="' + T.cls + '">' + T.txt + (m.anul ? " (anulado)" : "") + '</td>' +
+        '<td class="r"><span class="num">' + (T.signo < 0 ? "−" : "+") + fmt(m.c) + '</span></td>' +
+        '</tr>';
+    }).join("");
+    $("hdet" + i).innerHTML =
+      '<div class="scroll"><table><thead><tr><th>Nº</th><th>Hora</th><th>Tipo</th><th class="r">Importe</th></tr></thead>' +
+      '<tbody>' + filas + '</tbody></table></div>' +
+      '<div class="fila"><button type="button" data-hcopy="' + i + '">Copiar CSV de este día</button></div>' +
+      '<textarea readonly></textarea>';
+  }
+
+  $("histLista").addEventListener("toggle", function (e) {
+    var det = e.target;
+    if (!det.open || !det.dataset || det.dataset.h === undefined) return;
+    var i = Number(det.dataset.h);
+    if (hist[i].movs) return;
+    refJornadas.doc(hist[i].id).collection("mov").orderBy("t").get().then(function (snap) {
+      hist[i].movs = snap.docs.map(function (d) { return d.data(); });
+      pintarDia(i);
+    });
+  }, true);
+
+  $("histLista").addEventListener("click", function (e) {
+    var b = e.target.closest ? e.target.closest("[data-hcopy]") : null;
+    if (!b) return;
+    var h = hist[Number(b.dataset.hcopy)];
+    copiar(csv(h.movs, h.dia), b.parentNode.parentNode.querySelector("textarea"),
+      function () { b.textContent = "Copiado ✓"; },
+      function () { b.textContent = "Selecciona el texto y cópialo"; });
+  });
+
+  // ---------- Cajón por USB (opcional, Chrome/Edge en Windows) ----------
+  var puerto = null;
+  if ("serial" in navigator) {
+    var bc = $("bCajon");
+    bc.hidden = false;
+    bc.textContent = "Conectar cajón USB";
+    bc.addEventListener("click", function () {
+      if (puerto) { abrirCajon(); return; }
+      navigator.serial.requestPort().then(function (p) {
+        return p.open({ baudRate: 9600 }).then(function () {
+          puerto = p;
+          bc.textContent = "Abrir cajón";
+          msg("Cajón conectado. Se abrirá con cada movimiento.", "ok");
+          abrirCajon();
+        });
+      }).catch(function () {
+        puerto = null;
+        msg("No se pudo conectar el cajón.", "err");
+      });
+    });
+  }
+
+  function abrirCajon() {
+    if (!puerto || !puerto.writable) return;
+    try {
+      var w = puerto.writable.getWriter();
+      w.write(new Uint8Array([0x1b, 0x70, 0x00, 0x19, 0xfa])).then(function () {
+        w.releaseLock();
+      }, function () {
+        w.releaseLock();
+        msg("El cajón no ha respondido.", "err");
+      });
+    } catch (e) {
+      msg("El cajón no ha respondido.", "err");
+    }
+  }
+
+  pintar();
+  pintarPantalla();
+})();
+</script>
+</body>
+</html>
