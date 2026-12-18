@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#c8102e">
 <title>Caja de premios (tablet)</title>
 <meta name="claude:search" content="Caja auxiliar para pagar premios de lotería, pensada para tablet o portátil: se registran las entradas de fondo y cada premio pagado con un teclado numérico grande en pantalla, y la página muestra en grande el dinero que debería quedar en el cajón. Incluye listado de movimientos con hora, anulación, arqueo de fin de día y exportación a CSV. Parece una pantalla de TPV sencilla en blanco, rojo y dorado.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -52,6 +55,7 @@ button:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
 .rap button{min-height:44px;padding:0 14px;margin:4px 0 4px 8px}
 .msg{min-height:1.5em;font-weight:600}
 .msg.err{color:#c8102e}.msg.ok{color:#1d6b3a}
+.full{min-height:40px;font-size:14px;color:#5d5d63}
 @media(max-width:720px){.top{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band">
@@ -90,6 +94,7 @@ button:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
         <button type="button" data-f="3000">+3.000</button>
       </div>
       <div class="msg" id="msg" role="status"></div>
+      <button type="button" id="bFull" class="full">Pantalla completa</button>
     </div>
   </div>
 </section>
@@ -680,6 +685,31 @@ td button{min-height:40px;padding:0 12px;font-size:14px}
       msg("El cajón no ha respondido.", "err");
     }
   }
+
+  // ---------- Pantalla completa ----------
+  (function () {
+    var el = document.documentElement;
+    var pedir = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen;
+    var salir = document.exitFullscreen || document.webkitExitFullscreen || document.webkitCancelFullScreen;
+    var b = $("bFull");
+    if (!pedir) { b.hidden = true; return; }
+    function enPantallaCompleta() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement || document.webkitCurrentFullScreenElement);
+    }
+    function actualizar() {
+      b.textContent = enPantallaCompleta() ? "Salir de pantalla completa" : "Pantalla completa";
+    }
+    b.addEventListener("click", function () {
+      try {
+        if (enPantallaCompleta()) { salir.call(document); }
+        else { pedir.call(el); }
+      } catch (e) {
+        msg("Este navegador no deja poner pantalla completa.", "err");
+      }
+    });
+    document.addEventListener("fullscreenchange", actualizar);
+    document.addEventListener("webkitfullscreenchange", actualizar);
+  })();
 
   cargar();
   cargarHist();
