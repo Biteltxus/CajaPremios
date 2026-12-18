@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Caja de premios</title>
+<title>Caja de premios (tablet)</title>
 <meta name="claude:search" content="Caja auxiliar para pagar premios de lotería, pensada para tablet o portátil: se registran las entradas de fondo y cada premio pagado con un teclado numérico grande en pantalla, y la página muestra en grande el dinero que debería quedar en el cajón. Incluye listado de movimientos con hora, anulación, arqueo de fin de día y exportación a CSV. Parece una pantalla de TPV sencilla en blanco, rojo y dorado.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
@@ -13,18 +13,15 @@
    PICTURE: la cifra del cajón, enorme, junto a un teclado numérico grande.
    COLOUR and TYPE: blanco, tinta, rojo lotería y dorado; Barlow Condensed para cifras.
    LAYOUT: saldo + teclado arriba, resumen, luego movimientos y cierre. */
-:root{--bg:#ffffff;--ink:#141414;--mute:#5d5d63;--line:#e4e2dc;--red:#c8102e;--gold:#b8860b;--soft:#f3f1ec;--ok:#1d6b3a}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121214;--ink:#f1efe9;--mute:#a6a4a0;--line:#2c2c31;--red:#e0344b;--gold:#f2c14e;--soft:#202025;--ok:#6fd39a}}
-:root[data-theme=dark]{--bg:#121214;--ink:#f1efe9;--mute:#a6a4a0;--line:#2c2c31;--red:#e0344b;--gold:#f2c14e;--soft:#202025;--ok:#6fd39a}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#ffffff;color:#141414;font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .band{padding:24px 16px;padding:clamp(14px,2.5vw,36px) max(3vw,14px)}
 .num{font-family:"Barlow Condensed",Barlow,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
-button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 16px;cursor:pointer;font-weight:600;user-select:none;-webkit-user-select:none}
+button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid #e4e2dc;background:#f3f1ec;color:#141414;padding:0 16px;cursor:pointer;font-weight:600;user-select:none;-webkit-user-select:none}
 button:active{filter:brightness(.92)}
-button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button:focus-visible{outline:3px solid #b8860b;outline-offset:2px}
 .scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -33,7 +30,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 
 <style>
 .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:24px;gap:24px;gap:clamp(14px,2.5vw,36px);max-width:1240px;margin:0 auto}
-.saldo{background:var(--red);color:#fff;border-radius:18px;padding:32px;padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;justify-content:space-between}.saldo>*{margin-bottom:12px}
+.saldo{background:#c8102e;color:#fff;border-radius:18px;padding:32px;padding:clamp(18px,3vw,32px);display:flex;flex-direction:column;justify-content:space-between}.saldo>*{margin-bottom:12px}
 .saldo h1{margin:0;font-size:17px;font-weight:600;opacity:.9}
 .saldo .big{font-size:80px;font-size:clamp(52px,9vw,104px);line-height:1;font-weight:700}
 .saldo.bajo{background:#7a0718}
@@ -42,19 +39,19 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .res span{display:block;font-size:13px;opacity:.85}
 .res b{font-size:24px;font-weight:700}
 .panel{display:flex;flex-direction:column}.panel>*{margin-bottom:10px}
-.pantalla{border:2px solid var(--ink);border-radius:14px;padding:6px 16px;text-align:right;font-size:64px;font-size:clamp(44px,6vw,64px);font-weight:700;line-height:1.2;overflow:hidden}
-.pantalla.vacia{color:var(--mute)}
+.pantalla{border:2px solid #141414;border-radius:14px;padding:6px 16px;text-align:right;font-size:64px;font-size:clamp(44px,6vw,64px);font-weight:700;line-height:1.2;overflow:hidden}
+.pantalla.vacia{color:#5d5d63}
 .teclas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:8px;gap:8px}
-.teclas button{min-height:74px;min-height:clamp(56px,8vh,74px);font-family:"Barlow Condensed",sans-serif;font-size:32px;font-weight:700;background:var(--soft)}
+.teclas button{min-height:74px;min-height:clamp(56px,8vh,74px);font-family:"Barlow Condensed",sans-serif;font-size:32px;font-weight:700;background:#f3f1ec}
 .teclas .borrar{font-size:22px}
 .acc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:8px;gap:8px}
 .acc button{min-height:56px}
-.pagar{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important;grid-column:1/-1;min-height:64px!important;font-size:20px!important}
-.fondo{border-color:var(--ok)!important;color:var(--ok)!important}
-.rap{display:flex;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:14px}
+.pagar{background:#141414!important;color:#ffffff!important;border-color:#141414!important;grid-column:1/-1;min-height:64px!important;font-size:20px!important}
+.fondo{border-color:#1d6b3a!important;color:#1d6b3a!important}
+.rap{display:flex;flex-wrap:wrap;align-items:center;color:#5d5d63;font-size:14px}
 .rap button{min-height:44px;padding:0 14px;margin:4px 0 4px 8px}
 .msg{min-height:1.5em;font-weight:600}
-.msg.err{color:var(--red)}.msg.ok{color:var(--ok)}
+.msg.err{color:#c8102e}.msg.ok{color:#1d6b3a}
 @media(max-width:720px){.top{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band">
@@ -101,15 +98,15 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .wrap{max-width:1240px;margin:0 auto}
 .mov h2,.cierre h2{font-size:24px;margin:0 0 12px;font-weight:700}
 table{width:100%;border-collapse:collapse}
-th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
-th{font-size:14px;color:var(--mute);font-weight:500}
+th,td{padding:10px 8px;border-bottom:1px solid #e4e2dc;text-align:left}
+th{font-size:14px;color:#5d5d63;font-weight:500}
 td.r,th.r{text-align:right}
 td .num{font-size:20px}
-tr.anul td{color:var(--mute);text-decoration:line-through}
+tr.anul td{color:#5d5d63;text-decoration:line-through}
 tr.anul td:last-child{text-decoration:none}
-.t-pago{color:var(--red);font-weight:600}.t-fondo{color:var(--ok);font-weight:600}.t-retir{color:var(--gold);font-weight:600}
+.t-pago{color:#c8102e;font-weight:600}.t-fondo{color:#1d6b3a;font-weight:600}.t-retir{color:#b8860b;font-weight:600}
 td button{min-height:40px;padding:0 12px;font-size:14px}
-.vacio{color:var(--mute);padding:20px 0}
+.vacio{color:#5d5d63;padding:20px 0}
 </style>
 <section class="band mov wrap">
   <h2>Movimientos de hoy</h2>
@@ -123,12 +120,12 @@ td button{min-height:40px;padding:0 12px;font-size:14px}
 </section>
 
 <style>
-.cierre{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:28px;gap:28px;border-top:1px solid var(--line)}
-.cierre p{color:var(--mute);margin:0 0 12px}
+.cierre{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:28px;gap:28px;border-top:1px solid #e4e2dc}
+.cierre p{color:#5d5d63;margin:0 0 12px}
 .fila{display:flex;flex-wrap:wrap;align-items:center}.fila>*{margin:0 10px 10px 0}
 #dif{font-size:28px;font-weight:700;margin-top:10px}
 #csvBox{width:100%;height:120px;margin-top:10px;font:13px/1.4 monospace;display:none}
-.peligro{border-color:var(--red)!important;color:var(--red)!important}
+.peligro{border-color:#c8102e!important;color:#c8102e!important}
 @media(max-width:720px){.cierre{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band cierre wrap">
@@ -154,16 +151,16 @@ td button{min-height:40px;padding:0 12px;font-size:14px}
 </section>
 
 <style>
-.hist{border-top:1px solid var(--line)}
+.hist{border-top:1px solid #e4e2dc}
 .hist h2{font-size:24px;margin:0 0 4px;font-weight:700}
-.hist>p{color:var(--mute);margin:0 0 12px}
-.dia{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.hist>p{color:#5d5d63;margin:0 0 12px}
+.dia{border:1px solid #e4e2dc;border-radius:12px;margin-bottom:10px;overflow:hidden}
 .dia summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.2fr) repeat(3,minmax(0,1fr));grid-gap:10px;gap:10px;align-items:center;padding:12px 16px;min-height:56px}
 .dia summary::-webkit-details-marker{display:none}
 .dia summary b{font-size:18px}
-.dia summary span{display:block;font-size:13px;color:var(--mute)}
+.dia summary span{display:block;font-size:13px;color:#5d5d63}
 .dia summary .num{font-size:20px;font-weight:700}
-.dia[open] summary{background:var(--soft)}
+.dia[open] summary{background:#f3f1ec}
 .dia .det{padding:8px 16px 16px}
 .dia .det .fila{margin-top:10px}
 .dia textarea{width:100%;height:100px;margin-top:8px;font:13px/1.4 monospace;display:none}
@@ -176,7 +173,42 @@ td button{min-height:40px;padding:0 12px;font-size:14px}
   <p class="vacio" id="histVacio">Aún no hay días cerrados.</p>
 </section>
 
+<style>
+/* Compatibilidad con navegadores muy antiguos (Android 4.4): sin grid, con flex */
+.top{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}
+.top>.saldo,.top>.panel{width:100%;margin-bottom:16px}
+@media (min-width:721px){.top>.saldo,.top>.panel{width:48%;margin-right:2%}}
+.res{display:block}
+.res>div{display:inline-block;width:48%;vertical-align:top;margin-bottom:8px}
+.teclas,.acc{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}
+.teclas button{width:31.3%;margin:0 2% 8px 0}
+.acc button{width:31.3%;margin:0 2% 8px 0}
+.acc .pagar{width:98%}
+.cierre{display:block}
+.cierre>div{margin-bottom:24px}
+.dia summary{display:block}
+.dia summary>div{display:inline-block;width:48%;vertical-align:top;margin-bottom:6px}
+.saldo{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+.panel{display:block}
+.pantalla{margin-bottom:10px}
+</style>
+
 <script>
+(function () {
+  if (!Element.prototype.matches) {
+    Element.prototype.matches = Element.prototype.webkitMatchesSelector || Element.prototype.msMatchesSelector;
+  }
+  if (!Element.prototype.closest) {
+    Element.prototype.closest = function (sel) {
+      var el = this;
+      while (el && el.nodeType === 1) {
+        if (el.matches(sel)) return el;
+        el = el.parentNode;
+      }
+      return null;
+    };
+  }
+})();
 (function () {
   var KEY = "cajaLoteria.v1";
   var UMBRAL = 50000; // aviso cuando quedan menos de 500 € (en céntimos)
@@ -441,7 +473,7 @@ td button{min-height:40px;padding:0 12px;font-size:14px}
     }
     var d = c - totales().saldo;
     el.textContent = "Contado " + fmt(c) + " · " + (d === 0 ? "Cuadra ✓" : (d > 0 ? "Sobran " : "Faltan ") + fmt(Math.abs(d)));
-    el.style.color = d === 0 ? "var(--ok)" : "var(--red)";
+    el.style.color = d === 0 ? "#1d6b3a" : "#c8102e";
     limpiar();
   });
 
